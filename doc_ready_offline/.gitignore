@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.git/
+.pytest_cache/
+data/
+wheelhouse/*
+!wheelhouse/README.txt
+*.gguf
+*.pkl
+.env
