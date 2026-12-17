@@ -66,6 +66,32 @@ class ProjectSmokeTests(unittest.TestCase):
         self.assertEqual(table_blocks[1].text, "Voltage | 3.3 V")
         self.assertEqual(table_blocks[1].meta["raw_text"], "Voltage | 3.3 V")
 
+    def test_docx_replacement_preserves_unaffected_run_formatting(self):
+        source = self.tmp / "formatted_runs.docx"
+        doc = Document()
+        paragraph = doc.add_paragraph()
+        first = paragraph.add_run("Before Intro")
+        first.bold = True
+        second = paragraph.add_run("duction After")
+        second.italic = True
+        doc.save(source)
+
+        blocks = parse_file(source)
+        session = DocumentSession(source, blocks)
+        block_index = next(i for i, block in enumerate(blocks) if "Introduction" in block.text)
+        session.errors = [
+            DetectedError("E901", block_index, blocks[block_index].location,
+                          "manual_test", "Introduction", "Overview",
+                          "High", "cross-run replacement", "manual", "Overview")
+        ]
+        output = save_new_copy(session, self.tmp / "formatted_runs_reviewed.docx")
+        saved = Document(output).paragraphs[0]
+        self.assertEqual(saved.text, "Before Overview After")
+        self.assertTrue(saved.runs[0].bold)
+        self.assertTrue(saved.runs[1].italic)
+        self.assertEqual(saved.runs[0].text, "Before Overview")
+        self.assertEqual(saved.runs[1].text, " After")
+
     def test_ten_engines_including_duplicate_content(self):
         blocks=parse_file(self.files[".txt"])
         findings=run_all_engines(blocks)
