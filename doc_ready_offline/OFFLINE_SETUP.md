@@ -71,7 +71,10 @@ verify_application.bat
 ```
 
 ## Important functional limits
-- PDF reviewed-copy export remains byte-for-byte unchanged; PDF text rewriting is not claimed.
-- DOCX edits can simplify run-level formatting in affected paragraphs.
+- PDF reviewed-copy export adds highlights and correction-note comments for approved findings that can be located precisely. The underlying PDF text is preserved; automatic text replacement/reflow is not claimed. Review the annotations and apply final edits in an approved PDF editor.
+- DOCX replacements preserve formatting on unaffected runs in the affected paragraph; complex Word layouts (for example floating text boxes, fields, and tracked changes) still require manual verification.
 - GGUF local model inference requires a separate model file and optional `llama-cpp-python` build compatible with the exact Windows/Python target.
 - This is a local document-review system, not a hardened network-facing multi-user service. Keep it bound to localhost.
+
+## Automated Windows CI
+The GitHub Actions workflow `.github/workflows/windows-tests.yml` runs dependency installation, bytecode compilation and pytest on a Windows x64 runner with CPython 3.15 for pushes and pull requests. A successful hosted CI run is useful verification, but it does not replace building and running the actual offline wheelhouse on the target-class staging PC.
