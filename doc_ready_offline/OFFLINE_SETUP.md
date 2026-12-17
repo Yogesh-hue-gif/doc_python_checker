@@ -78,3 +78,6 @@ verify_application.bat
 
 ## Automated Windows CI
 The GitHub Actions workflow `.github/workflows/windows-tests.yml` runs dependency installation, bytecode compilation and pytest on a Windows x64 runner with CPython 3.15 for pushes and pull requests. A successful hosted CI run is useful verification, but it does not replace building and running the actual offline wheelhouse on the target-class staging PC.
+
+## CI wheelhouse artifact
+The Windows GitHub Actions workflow also builds the complete CPython 3.15 x64 wheelhouse, runs the existing `verify_wheelhouse.bat` (which installs with `--no-index` in a clean venv and runs pytest), and uploads the wheelhouse as a short-lived Actions artifact named `docready-py315-win-x64-wheelhouse`. This is a staging artifact for validation/transfer testing, not a signed production release. Verify its manifest and follow the organization's approved media-transfer and integrity-check process before use.
