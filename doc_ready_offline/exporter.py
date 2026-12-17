@@ -129,11 +129,62 @@ def _replace_json_values(value: Any, errors: list) -> Any:
     return value
 
 
+
+def _export_pdf_review_copy(session: DocumentSession, target: Path) -> int:
+    """Create a PDF review copy with highlights and correction-note annotations.
+
+    The underlying PDF text is deliberately not rewritten: reflow-safe PDF text
+    replacement is not available from the parser's extracted-text representation.
+    """
+    import pymupdf
+
+    annotated = 0
+    with pymupdf.open(session.source_path) as pdf:
+        for err in session.errors:
+            if err.decision not in ("confirmed", "manual") or err.final_text is None:
+                continue
+            if not err.original or not (0 <= err.block_idx < len(session.blocks)):
+                continue
+            block = session.blocks[err.block_idx]
+            meta = block.meta or {}
+            if meta.get("kind") != "pdf_col":
+                continue
+            page_number = int(meta.get("page", 0))
+            if not (1 <= page_number <= len(pdf)):
+                continue
+
+            page = pdf[page_number - 1]
+            bbox = meta.get("bbox")
+            clip = pymupdf.Rect(bbox) if bbox and len(bbox) == 4 else None
+            try:
+                matches = page.search_for(err.original, clip=clip)
+            except Exception:
+                matches = []
+            if not matches:
+                continue
+
+            highlight = page.add_highlight_annot(matches)
+            note = (
+                f"DocReady correction suggestion\\n"
+                f"Issue: {err.error_id} | Severity: {err.confidence}\\n"
+                f"Original: {err.original}\\n"
+                f"Suggested: {err.final_text}\\n"
+                f"Reason: {err.reason}\\n"
+                "Review the suggestion and make the final text change in an approved PDF editor."
+            )
+            highlight.set_info(title="DocReady review", content=note)
+            highlight.update()
+            annotated += 1
+
+        pdf.save(target, garbage=4, deflate=True)
+    return annotated
+
+
 def save_new_copy(session: DocumentSession, target_path: Path) -> Path:
     """Create a non-destructive copy in the original native format.
 
-    PDF is copied byte-for-byte because safe in-place text replacement is not
-    supported by this text-extraction workflow. No false PDF edits are claimed.
+    PDF exports contain review annotations only. Underlying PDF text is not
+    rewritten because safe, layout-preserving replacement is not supported.
     """
     source = session.source_path.resolve()
     target = target_path
@@ -144,7 +195,9 @@ def save_new_copy(session: DocumentSession, target_path: Path) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     ext = source.suffix.lower()
 
-    if ext == ".docx":
+    if ext == ".pdf":
+        _export_pdf_review_copy(session, target)
+    elif ext == ".docx":
         _export_docx(session, target)
     elif ext in {".txt", ".md"}:
         original = source.read_text(encoding="utf-8-sig", errors="replace")
@@ -206,7 +259,7 @@ def _write_audit_log(session: DocumentSession, saved_path: Path) -> None:
         f"Saved Copy: {saved_path}",
         f"Timestamp UTC: {datetime.now(timezone.utc).isoformat(timespec='seconds')}",
         f"Total Issues: {len(session.errors)}",
-        f"Note: PDF exports are copied unchanged; text replacement is not supported by this workflow.",
+        f"Note: PDF exports preserve underlying text and add review highlights/comments for located approved corrections; text replacement is not supported.",
         "-" * 60,
     ]
     for err in session.errors:
