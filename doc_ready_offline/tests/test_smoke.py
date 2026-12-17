@@ -50,6 +50,22 @@ class ProjectSmokeTests(unittest.TestCase):
                         list(csv.reader(handle))
                 elif ext==".pdf": self.assertEqual(output.read_bytes(),original)
 
+    def test_docx_table_rows_parse_without_name_error(self):
+        source = self.tmp / "table_case.docx"
+        doc = Document()
+        table = doc.add_table(rows=2, cols=2)
+        table.cell(0, 0).text = "Parameter"
+        table.cell(0, 1).text = "Value"
+        table.cell(1, 0).text = "Voltage"
+        table.cell(1, 1).text = "3.3 V"
+        doc.save(source)
+
+        blocks = parse_file(source)
+        table_blocks = [block for block in blocks if block.meta.get("kind") == "table"]
+        self.assertEqual(len(table_blocks), 2)
+        self.assertEqual(table_blocks[1].text, "Voltage | 3.3 V")
+        self.assertEqual(table_blocks[1].meta["raw_text"], "Voltage | 3.3 V")
+
     def test_ten_engines_including_duplicate_content(self):
         blocks=parse_file(self.files[".txt"])
         findings=run_all_engines(blocks)
