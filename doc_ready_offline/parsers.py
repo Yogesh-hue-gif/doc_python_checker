@@ -50,7 +50,7 @@ def _parse_docx(path: Path) -> List[DocBlock]:
                         f"B{idx}",
                         f"Grid T{t_i} R{r_i}",
                         row_txt,
-                        {"kind": "table", "t": t_i, "r": r_i, "cols": len(cells), "expected_cols": expected_cols, "raw_text": " | ".join(raw_cells)},
+                        {"kind": "table", "t": t_i, "r": r_i, "cols": len(cells), "expected_cols": expected_cols, "raw_text": " | ".join(cells)},
                     )
                 )
                 idx += 1
