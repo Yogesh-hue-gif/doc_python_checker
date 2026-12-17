@@ -34,10 +34,12 @@ if errorlevel 1 (
 )
 
 echo.
-echo Downloading optional test tooling...
+echo Downloading required offline test tooling...
 py -3.15 -m pip download --only-binary=:all: --dest wheelhouse -r requirements-test.txt
 if errorlevel 1 (
-  echo WARNING: Test tooling could not be fully downloaded. Runtime wheels may still be complete.
+  echo ERROR: Test tooling could not be downloaded. The verifier requires pytest/httpx.
+  echo Do not treat this wheelhouse as verified.
+  exit /b 3
 )
 
 py -3.15 make_wheelhouse_manifest.py
