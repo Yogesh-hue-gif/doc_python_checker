@@ -165,11 +165,11 @@ def _export_pdf_review_copy(session: DocumentSession, target: Path) -> int:
 
             highlight = page.add_highlight_annot(matches)
             note = (
-                f"DocReady correction suggestion\\n"
-                f"Issue: {err.error_id} | Severity: {err.confidence}\\n"
-                f"Original: {err.original}\\n"
-                f"Suggested: {err.final_text}\\n"
-                f"Reason: {err.reason}\\n"
+                f"DocReady correction suggestion\n"
+                f"Issue: {err.error_id} | Severity: {err.confidence}\n"
+                f"Original: {err.original}\n"
+                f"Suggested: {err.final_text}\n"
+                f"Reason: {err.reason}\n"
                 "Review the suggestion and make the final text change in an approved PDF editor."
             )
             highlight.set_info(title="DocReady review", content=note)
