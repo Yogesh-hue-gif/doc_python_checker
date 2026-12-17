@@ -20,6 +20,11 @@ if errorlevel 1 (
 if errorlevel 1 exit /b 4
 .verify_venv\Scripts\python -m compileall -q .
 if errorlevel 1 exit /b 5
+.verify_venv\Scripts\python -m pip install --no-index --find-links=wheelhouse -r requirements-test.txt
+if errorlevel 1 (
+  echo ERROR: Offline test-tool installation failed. Rebuild the complete wheelhouse.
+  exit /b 3
+)
 .verify_venv\Scripts\python -m pytest -q
 if errorlevel 1 exit /b 6
 echo Wheelhouse, imports, compilation and test suite verified on this Windows host.
