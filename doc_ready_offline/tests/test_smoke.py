@@ -13,6 +13,7 @@ from format_profiler import build_format_profile
 from format_comparison import compare_document_to_profile
 from ml_checker import analyze_document
 from llm_resolver import resolve_issues
+from ml_format_pipeline import train_ml_format_model, score_document_with_ml
 
 class ProjectSmokeTests(unittest.TestCase):
     def setUp(self):
@@ -142,6 +143,24 @@ class ProjectSmokeTests(unittest.TestCase):
                     self.assertIn(new," ".join(p.text for p in Document(out).paragraphs))
                 elif ext==".xlsx":
                     self.assertEqual(load_workbook(out).active["A2"].value,new)
+
+    def test_ml_reference_artifact_is_safe_json(self):
+        model_path = train_ml_format_model(
+            "Sample Format",
+            [self.files[".txt"], self.files[".md"]],
+            self.tmp / "models",
+        )
+        self.assertEqual(model_path.suffix, ".json")
+        artifact = json.loads(model_path.read_text(encoding="utf-8"))
+        self.assertEqual(artifact["artifact_type"], "docready_reference_profile")
+        score = score_document_with_ml(self.files[".txt"], model_path)
+        self.assertGreaterEqual(score["max_cosine_similarity"], 0.0)
+        self.assertLessEqual(score["max_cosine_similarity"], 1.0)
+
+        unsafe = self.tmp / "untrusted.pkl"
+        unsafe.write_bytes(b"not a JSON model")
+        with self.assertRaises(ValueError):
+            score_document_with_ml(self.files[".txt"], unsafe)
 
     def test_llm_disabled_by_default(self):
         result=resolve_issues([{"error_id":"E001","decision":"pending"}])
