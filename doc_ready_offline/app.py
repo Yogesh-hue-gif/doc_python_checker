@@ -95,9 +95,9 @@ def init_db():
             credentials_file = DATA / "INITIAL_CREDENTIALS.txt"
             if not credentials_file.exists():
                 credentials_file.write_text(
-                    "DocReady Offline initial local account credentials\\n"
-                    "Change these passwords immediately after first login.\\n\\n"
-                    + "\\n".join(bootstrap_credentials) + "\\n",
+                    "DocReady Offline initial local account credentials\n"
+                    "Change these passwords immediately after first login.\n\n"
+                    + "\n".join(bootstrap_credentials) + "\n",
                     encoding="utf-8",
                 )
 
