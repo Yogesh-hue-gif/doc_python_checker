@@ -38,10 +38,11 @@ start_web.bat
 Web UI: `http://127.0.0.1:8000` (localhost only).
 
 ## Initial accounts and security
-- `admin` / `ChangeMe123!`
-- `reviewer` / `ChangeMe123!`
+On first initialization, DocReady creates local `admin` and `reviewer` accounts with unique randomly generated passwords. It writes these one-time credentials to `data/INITIAL_CREDENTIALS.txt`. Read that file locally, sign in, and immediately change both passwords using Account. Protect or securely delete the credentials file after changing the passwords.
 
-Change both passwords on first use using Account. The seeded values are applied only when the SQLite database is first initialized. Remove the generated `data/` folder only before first production initialization; do not remove it after operational use because it contains the database and session signing secret.
+For unattended staging, set `DOC_AUDIT_ADMIN_PASSWORD` and `DOC_AUDIT_REVIEWER_PASSWORD` before first startup; these values are used instead of generating credentials. Never use shared default passwords in an operational deployment. Existing databases are not silently reset or overwritten by an application update.
+
+Remove the generated `data/` folder only before first production initialization; do not remove it after operational use because it contains the database and session signing secret.
 
 Session identities are stored server-side in `data/app_data.db`; the browser cookie contains only a signed opaque session ID. Logout deletes the SQLite session. Sessions expire after 8 hours by default (`DOC_AUDIT_SESSION_SECONDS`). A random persistent signing key is created in `data/session_secret.key` unless `DOC_AUDIT_SECRET` is supplied.
 
