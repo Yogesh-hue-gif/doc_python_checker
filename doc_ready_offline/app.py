@@ -78,10 +78,28 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
         """)
         con.execute("DELETE FROM sessions WHERE expires_at<=?", (__import__("time").time(),))
-        if not con.execute("SELECT 1 FROM users WHERE username='admin'").fetchone():
-            con.execute("INSERT INTO users(username,password_hash,role,created_at) VALUES(?,?,?,?)", ("admin", hash_password(os.getenv("DOC_AUDIT_ADMIN_PASSWORD","ChangeMe123!")), "admin", now()))
-        if not con.execute("SELECT 1 FROM users WHERE username='reviewer'").fetchone():
-            con.execute("INSERT INTO users(username,password_hash,role,created_at) VALUES(?,?,?,?)", ("reviewer", hash_password(os.getenv("DOC_AUDIT_REVIEWER_PASSWORD","ChangeMe123!")), "reviewer", now()))
+        bootstrap_credentials = []
+        for username, role, env_name in (
+            ("admin", "admin", "DOC_AUDIT_ADMIN_PASSWORD"),
+            ("reviewer", "reviewer", "DOC_AUDIT_REVIEWER_PASSWORD"),
+        ):
+            if not con.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
+                password = os.getenv(env_name, "").strip() or secrets.token_urlsafe(18)
+                con.execute(
+                    "INSERT INTO users(username,password_hash,role,created_at) VALUES(?,?,?,?)",
+                    (username, hash_password(password), role, now()),
+                )
+                if not os.getenv(env_name, "").strip():
+                    bootstrap_credentials.append(f"{username}: {password}")
+        if bootstrap_credentials:
+            credentials_file = DATA / "INITIAL_CREDENTIALS.txt"
+            if not credentials_file.exists():
+                credentials_file.write_text(
+                    "DocReady Offline initial local account credentials\\n"
+                    "Change these passwords immediately after first login.\\n\\n"
+                    + "\\n".join(bootstrap_credentials) + "\\n",
+                    encoding="utf-8",
+                )
 
 def audit(username, action, detail=""):
     with db() as con: con.execute("INSERT INTO audit_logs(username,action,detail,timestamp) VALUES(?,?,?,?)", (username, action, str(detail)[:3000], now()))
