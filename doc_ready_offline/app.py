@@ -93,13 +93,12 @@ def init_db():
                     bootstrap_credentials.append(f"{username}: {password}")
         if bootstrap_credentials:
             credentials_file = DATA / "INITIAL_CREDENTIALS.txt"
-            if not credentials_file.exists():
-                credentials_file.write_text(
-                    "DocReady Offline initial local account credentials\n"
-                    "Change these passwords immediately after first login.\n\n"
-                    + "\n".join(bootstrap_credentials) + "\n",
-                    encoding="utf-8",
-                )
+            credentials_file.write_text(
+                "DocReady Offline initial local account credentials\n"
+                "Change these passwords immediately after first login.\n\n"
+                + "\n".join(bootstrap_credentials) + "\n",
+                encoding="utf-8",
+            )
 
 def audit(username, action, detail=""):
     with db() as con: con.execute("INSERT INTO audit_logs(username,action,detail,timestamp) VALUES(?,?,?,?)", (username, action, str(detail)[:3000], now()))
@@ -189,10 +188,20 @@ async def upload(request: Request, file: UploadFile=File(...)):
     doc_id=uuid.uuid4().hex
     safe_name=Path(file.filename or "upload").name
     dest=UPLOADS/f"{doc_id}{ext}"
-    data=await file.read()
-    if len(data)>50*1024*1024: raise HTTPException(413,"File exceeds 50 MB limit.")
-    dest.write_bytes(data)
+    max_upload_bytes = 50 * 1024 * 1024
+    bytes_written = 0
     try:
+        with dest.open("wb") as output:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                bytes_written += len(chunk)
+                if bytes_written > max_upload_bytes:
+                    raise HTTPException(413, "File exceeds 50 MB limit.")
+                output.write(chunk)
+        if bytes_written == 0:
+            raise HTTPException(400, "The uploaded file is empty.")
         blocks=parse_file(dest)
         match=match_format_profile(dest,[p for _,p in profiles_list()])
         profile=match.get("matched_profile")
