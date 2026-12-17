@@ -20,18 +20,46 @@ def _apply_replacements(text: str, errors: list) -> str:
 
 
 def _replace_docx_paragraph(paragraph, old: str, new: str) -> bool:
-    if old not in paragraph.text:
+    """Replace the first match while retaining formatting on unaffected runs."""
+    if not old:
         return False
-    # Preserve the first run's formatting where possible.
     runs = paragraph.runs
+    combined = "".join(run.text for run in runs)
+    start = combined.find(old)
+    if start < 0:
+        return False
     if not runs:
-        paragraph.add_run(paragraph.text.replace(old, new, 1))
+        paragraph.add_run(combined[:start] + new + combined[start + len(old):])
         return True
-    combined = paragraph.text
-    updated = combined.replace(old, new, 1)
-    runs[0].text = updated
-    for run in runs[1:]:
-        run.text = ""
+
+    end = start + len(old)
+    offsets = []
+    cursor = 0
+    for run in runs:
+        run_start = cursor
+        cursor += len(run.text)
+        offsets.append((run_start, cursor))
+
+    start_run = next((i for i, (a, b) in enumerate(offsets) if a <= start < b), None)
+    end_pos = end - 1
+    end_run = next((i for i, (a, b) in enumerate(offsets) if a <= end_pos < b), None)
+    if start_run is None or end_run is None:
+        # Empty runs at paragraph boundaries are harmless; use a safe fallback.
+        paragraph.clear()
+        paragraph.add_run(combined[:start] + new + combined[end:])
+        return True
+
+    start_offset = start - offsets[start_run][0]
+    end_offset = end - offsets[end_run][0]
+    if start_run == end_run:
+        run = runs[start_run]
+        run.text = run.text[:start_offset] + new + run.text[end_offset:]
+        return True
+
+    runs[start_run].text = runs[start_run].text[:start_offset] + new
+    for index in range(start_run + 1, end_run):
+        runs[index].text = ""
+    runs[end_run].text = runs[end_run].text[end_offset:]
     return True
 
 
