@@ -49,7 +49,31 @@ class ProjectSmokeTests(unittest.TestCase):
                 elif ext==".csv":
                     with output.open(encoding="utf-8-sig",newline="") as handle:
                         list(csv.reader(handle))
-                elif ext==".pdf": self.assertEqual(output.read_bytes(),original)
+                elif ext==".pdf":
+                    with pymupdf.open(output) as reviewed_pdf:
+                        self.assertIn("Introduction", reviewed_pdf[0].get_text())
+
+    def test_pdf_export_adds_review_annotation_without_rewriting_text(self):
+        source = self.files[".pdf"]
+        blocks = parse_file(source)
+        block_index = next(i for i, block in enumerate(blocks) if "Introduction" in block.text)
+        session = DocumentSession(source, blocks)
+        session.errors = [
+            DetectedError(
+                "PDF-001", block_index, blocks[block_index].location,
+                "manual_test", "Introduction", "Overview", "High",
+                "Suggested heading correction", "manual", "Overview",
+            )
+        ]
+        original = source.read_bytes()
+        output = save_new_copy(session, self.tmp / "reviewed_pdf.pdf")
+
+        self.assertEqual(source.read_bytes(), original)
+        with pymupdf.open(output) as reviewed_pdf:
+            self.assertIn("Introduction", reviewed_pdf[0].get_text())
+            annotations = list(reviewed_pdf[0].annots() or [])
+            self.assertEqual(len(annotations), 1)
+            self.assertIn("Suggested: Overview", annotations[0].info["content"])
 
     def test_docx_table_rows_parse_without_name_error(self):
         source = self.tmp / "table_case.docx"
