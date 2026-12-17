@@ -89,7 +89,7 @@ def _parse_pdf_columns(path: Path) -> List[DocBlock]:
                             f"B{idx}",
                             f"P{page_num} {col_side}",
                             clean_story,
-                            {"kind": "pdf_col", "page": page_num, "col": col_side},
+                            {"kind": "pdf_col", "page": page_num, "col": col_side, "bbox": [float(b[0]), float(b[1]), float(b[2]), float(b[3])], "pdf_block_no": int(b[5])},
                         )
                     )
                     idx += 1
