@@ -58,6 +58,8 @@ jobs:
     defaults:
       run:
         working-directory: doc_ready_offline
+    env:
+      DOCREADY_PYTHON: python
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -67,19 +69,6 @@ jobs:
         with:
           python-version: "3.15"
           architecture: "x64"
-
-      - name: Provide py -3.15 launcher for setup-python runtime
-        shell: pwsh
-        run: |
-          $shim = Join-Path $env:RUNNER_TEMP "docready-python-launcher"
-          New-Item -ItemType Directory -Force -Path $shim | Out-Null
-          @'
-          @echo off
-          if "%~1"=="-3.15" shift
-          python %*
-          exit /b %errorlevel%
-          '@ | Set-Content -Encoding ASCII (Join-Path $shim "py.cmd")
-          $shim | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Build Windows CPython 3.15 wheelhouse
         run: .\prepare_wheelhouse_py315.bat
