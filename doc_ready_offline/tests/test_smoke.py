@@ -13,6 +13,7 @@ from format_profiler import build_format_profile
 from format_comparison import compare_document_to_profile
 from ml_checker import analyze_document
 from llm_resolver import resolve_issues
+from app import _preview_block_html
 from ml_format_pipeline import train_ml_format_model, score_document_with_ml
 
 class ProjectSmokeTests(unittest.TestCase):
@@ -185,6 +186,23 @@ class ProjectSmokeTests(unittest.TestCase):
         unsafe.write_bytes(b"not a JSON model")
         with self.assertRaises(ValueError):
             score_document_with_ml(self.files[".txt"], unsafe)
+
+    def test_review_issue_anchors_are_exact_and_non_overlapping(self):
+        source = "First ambiguous phrase. Second ambiguous phrase."
+        findings = [
+            {"error_id": "A1", "block_idx": 0, "original": "ambiguous phrase",
+             "confidence": "medium", "err_type": "ambiguity", "decision": "pending"},
+            {"error_id": "A2", "block_idx": 0, "original": "ambiguous phrase",
+             "confidence": "low", "err_type": "ambiguity", "decision": "pending"},
+        ]
+        original = _preview_block_html(source, findings, 0, False)
+        reviewed = _preview_block_html(source, findings, 0, True)
+        self.assertEqual(original.count('data-issue-mark="1"'), 2)
+        self.assertEqual(original.count('data-issue-id="A1"'), 1)
+        self.assertEqual(original.count('data-issue-id="A2"'), 1)
+        self.assertEqual(reviewed.count('data-issue-mark="1"'), 2)
+        self.assertIn("First ", original)
+        self.assertIn("Second ", original)
 
     def test_llm_disabled_by_default(self):
         result=resolve_issues([{"error_id":"E001","decision":"pending"}])
