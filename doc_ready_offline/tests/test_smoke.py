@@ -13,6 +13,8 @@ from format_profiler import build_format_profile
 from format_comparison import compare_document_to_profile
 from ml_checker import analyze_document
 from llm_resolver import resolve_issues
+from app import _preview_block_html
+from ml_format_pipeline import train_ml_format_model, score_document_with_ml
 
 class ProjectSmokeTests(unittest.TestCase):
     def setUp(self):
@@ -48,7 +50,73 @@ class ProjectSmokeTests(unittest.TestCase):
                 elif ext==".csv":
                     with output.open(encoding="utf-8-sig",newline="") as handle:
                         list(csv.reader(handle))
-                elif ext==".pdf": self.assertEqual(output.read_bytes(),original)
+                elif ext==".pdf":
+                    with pymupdf.open(output) as reviewed_pdf:
+                        self.assertIn("Introduction", reviewed_pdf[0].get_text())
+
+    def test_pdf_export_adds_review_annotation_without_rewriting_text(self):
+        source = self.files[".pdf"]
+        blocks = parse_file(source)
+        block_index = next(i for i, block in enumerate(blocks) if "Introduction" in block.text)
+        session = DocumentSession(source, blocks)
+        session.errors = [
+            DetectedError(
+                "PDF-001", block_index, blocks[block_index].location,
+                "manual_test", "Introduction", "Overview", "High",
+                "Suggested heading correction", "manual", "Overview",
+            )
+        ]
+        original = source.read_bytes()
+        output = save_new_copy(session, self.tmp / "reviewed_pdf.pdf")
+
+        self.assertEqual(source.read_bytes(), original)
+        with pymupdf.open(output) as reviewed_pdf:
+            self.assertIn("Introduction", reviewed_pdf[0].get_text())
+            annotations = list(reviewed_pdf[0].annots() or [])
+            self.assertEqual(len(annotations), 1)
+            self.assertIn("Suggested: Overview", annotations[0].info["content"])
+
+    def test_docx_table_rows_parse_without_name_error(self):
+        source = self.tmp / "table_case.docx"
+        doc = Document()
+        table = doc.add_table(rows=2, cols=2)
+        table.cell(0, 0).text = "Parameter"
+        table.cell(0, 1).text = "Value"
+        table.cell(1, 0).text = "Voltage"
+        table.cell(1, 1).text = "3.3 V"
+        doc.save(source)
+
+        blocks = parse_file(source)
+        table_blocks = [block for block in blocks if block.meta.get("kind") == "table"]
+        self.assertEqual(len(table_blocks), 2)
+        self.assertEqual(table_blocks[1].text, "Voltage | 3.3 V")
+        self.assertEqual(table_blocks[1].meta["raw_text"], "Voltage | 3.3 V")
+
+    def test_docx_replacement_preserves_unaffected_run_formatting(self):
+        source = self.tmp / "formatted_runs.docx"
+        doc = Document()
+        paragraph = doc.add_paragraph()
+        first = paragraph.add_run("Before Intro")
+        first.bold = True
+        second = paragraph.add_run("duction After")
+        second.italic = True
+        doc.save(source)
+
+        blocks = parse_file(source)
+        session = DocumentSession(source, blocks)
+        block_index = next(i for i, block in enumerate(blocks) if "Introduction" in block.text)
+        session.errors = [
+            DetectedError("E901", block_index, blocks[block_index].location,
+                          "manual_test", "Introduction", "Overview",
+                          "High", "cross-run replacement", "manual", "Overview")
+        ]
+        output = save_new_copy(session, self.tmp / "formatted_runs_reviewed.docx")
+        saved = Document(output).paragraphs[0]
+        self.assertEqual(saved.text, "Before Overview After")
+        self.assertTrue(saved.runs[0].bold)
+        self.assertTrue(saved.runs[1].italic)
+        self.assertEqual(saved.runs[0].text, "Before Overview")
+        self.assertEqual(saved.runs[1].text, " After")
 
     def test_ten_engines_including_duplicate_content(self):
         blocks=parse_file(self.files[".txt"])
@@ -100,6 +168,41 @@ class ProjectSmokeTests(unittest.TestCase):
                     self.assertIn(new," ".join(p.text for p in Document(out).paragraphs))
                 elif ext==".xlsx":
                     self.assertEqual(load_workbook(out).active["A2"].value,new)
+
+    def test_ml_reference_artifact_is_safe_json(self):
+        model_path = train_ml_format_model(
+            "Sample Format",
+            [self.files[".txt"], self.files[".md"]],
+            self.tmp / "models",
+        )
+        self.assertEqual(model_path.suffix, ".json")
+        artifact = json.loads(model_path.read_text(encoding="utf-8"))
+        self.assertEqual(artifact["artifact_type"], "docready_reference_profile")
+        score = score_document_with_ml(self.files[".txt"], model_path)
+        self.assertGreaterEqual(score["max_cosine_similarity"], 0.0)
+        self.assertLessEqual(score["max_cosine_similarity"], 1.0)
+
+        unsafe = self.tmp / "untrusted.pkl"
+        unsafe.write_bytes(b"not a JSON model")
+        with self.assertRaises(ValueError):
+            score_document_with_ml(self.files[".txt"], unsafe)
+
+    def test_review_issue_anchors_are_exact_and_non_overlapping(self):
+        source = "First ambiguous phrase. Second ambiguous phrase."
+        findings = [
+            {"error_id": "A1", "block_idx": 0, "original": "ambiguous phrase",
+             "confidence": "medium", "err_type": "ambiguity", "decision": "pending"},
+            {"error_id": "A2", "block_idx": 0, "original": "ambiguous phrase",
+             "confidence": "low", "err_type": "ambiguity", "decision": "pending"},
+        ]
+        original = _preview_block_html(source, findings, 0, False)
+        reviewed = _preview_block_html(source, findings, 0, True)
+        self.assertEqual(original.count('data-issue-mark="1"'), 2)
+        self.assertEqual(original.count('data-issue-id="A1"'), 1)
+        self.assertEqual(original.count('data-issue-id="A2"'), 1)
+        self.assertEqual(reviewed.count('data-issue-mark="1"'), 2)
+        self.assertIn("First ", original)
+        self.assertIn("Second ", original)
 
     def test_llm_disabled_by_default(self):
         result=resolve_issues([{"error_id":"E001","decision":"pending"}])

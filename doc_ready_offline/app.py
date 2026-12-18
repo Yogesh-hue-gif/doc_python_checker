@@ -78,10 +78,27 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
         """)
         con.execute("DELETE FROM sessions WHERE expires_at<=?", (__import__("time").time(),))
-        if not con.execute("SELECT 1 FROM users WHERE username='admin'").fetchone():
-            con.execute("INSERT INTO users(username,password_hash,role,created_at) VALUES(?,?,?,?)", ("admin", hash_password(os.getenv("DOC_AUDIT_ADMIN_PASSWORD","ChangeMe123!")), "admin", now()))
-        if not con.execute("SELECT 1 FROM users WHERE username='reviewer'").fetchone():
-            con.execute("INSERT INTO users(username,password_hash,role,created_at) VALUES(?,?,?,?)", ("reviewer", hash_password(os.getenv("DOC_AUDIT_REVIEWER_PASSWORD","ChangeMe123!")), "reviewer", now()))
+        bootstrap_credentials = []
+        for username, role, env_name in (
+            ("admin", "admin", "DOC_AUDIT_ADMIN_PASSWORD"),
+            ("reviewer", "reviewer", "DOC_AUDIT_REVIEWER_PASSWORD"),
+        ):
+            if not con.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
+                password = os.getenv(env_name, "").strip() or secrets.token_urlsafe(18)
+                con.execute(
+                    "INSERT INTO users(username,password_hash,role,created_at) VALUES(?,?,?,?)",
+                    (username, hash_password(password), role, now()),
+                )
+                if not os.getenv(env_name, "").strip():
+                    bootstrap_credentials.append(f"{username}: {password}")
+        if bootstrap_credentials:
+            credentials_file = DATA / "INITIAL_CREDENTIALS.txt"
+            credentials_file.write_text(
+                "DocReady Offline initial local account credentials\n"
+                "Change these passwords immediately after first login.\n\n"
+                + "\n".join(bootstrap_credentials) + "\n",
+                encoding="utf-8",
+            )
 
 def audit(username, action, detail=""):
     with db() as con: con.execute("INSERT INTO audit_logs(username,action,detail,timestamp) VALUES(?,?,?,?)", (username, action, str(detail)[:3000], now()))
@@ -171,10 +188,20 @@ async def upload(request: Request, file: UploadFile=File(...)):
     doc_id=uuid.uuid4().hex
     safe_name=Path(file.filename or "upload").name
     dest=UPLOADS/f"{doc_id}{ext}"
-    data=await file.read()
-    if len(data)>50*1024*1024: raise HTTPException(413,"File exceeds 50 MB limit.")
-    dest.write_bytes(data)
+    max_upload_bytes = 50 * 1024 * 1024
+    bytes_written = 0
     try:
+        with dest.open("wb") as output:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                bytes_written += len(chunk)
+                if bytes_written > max_upload_bytes:
+                    raise HTTPException(413, "File exceeds 50 MB limit.")
+                output.write(chunk)
+        if bytes_written == 0:
+            raise HTTPException(400, "The uploaded file is empty.")
         blocks=parse_file(dest)
         match=match_format_profile(dest,[p for _,p in profiles_list()])
         profile=match.get("matched_profile")
@@ -195,17 +222,45 @@ def document_page(request: Request, doc_id: str):
     return HTMLResponse(render(request,"document.html",doc=row,blocks=json.loads(row["blocks_json"]),findings=json.loads(row["findings_json"]),ml=json.loads(row["ml_json"] or "{}"),llm=json.loads(row["llm_json"] or "{}"),match=json.loads(row["profile_match_json"] or "{}")))
 
 def _preview_block_html(text: str, findings: list[dict], block_idx: int, reviewed: bool) -> str:
-    """Escape document text and highlight issue spans without trusting uploaded HTML."""
-    rendered = html.escape(text)
+    """Render exact, non-overlapping issue anchors for both review panes."""
+    # Match against the original plain text, not already-generated HTML. This
+    # prevents repeated/overlapping findings from nesting marks or drifting.
+    candidates = []
+    used_spans: list[tuple[int, int]] = []
     for item in findings:
         if int(item.get("block_idx", -1)) != block_idx:
             continue
         original = str(item.get("original") or "")
         if not original:
             continue
+        folded_text = text.casefold()
+        folded_needle = original.casefold()
+        cursor = 0
+        match = -1
+        while cursor <= len(text):
+            pos = folded_text.find(folded_needle, cursor)
+            if pos < 0:
+                break
+            span = (pos, pos + len(original))
+            if not any(span[0] < old_end and span[1] > old_start for old_start, old_end in used_spans):
+                match = pos
+                break
+            cursor = pos + max(1, len(original))
+        if match < 0:
+            continue
+        end = match + len(original)
+        used_spans.append((match, end))
+        candidates.append((match, end, item))
+
+    candidates.sort(key=lambda entry: (entry[0], entry[1]))
+    parts = []
+    cursor = 0
+    for start, end, item in candidates:
+        if start < cursor:
+            continue
+        parts.append(html.escape(text[cursor:start]))
         confidence = str(item.get("confidence", "low")).lower()
         reason_text = str(item.get("reason", ""))
-        reason = html.escape(reason_text, quote=True)
         issue_id = html.escape(str(item.get("error_id", "")), quote=True)
         err_type = html.escape(str(item.get("err_type", "Finding")), quote=True)
         probable = html.escape(str(item.get("probable") or "Manual review required"), quote=True)
@@ -215,16 +270,17 @@ def _preview_block_html(text: str, findings: list[dict], block_idx: int, reviewe
             visible = html.escape(str(replacement))
             css = "accepted"
         else:
-            visible = html.escape(original)
+            visible = html.escape(text[start:end])
             css = "kept" if decision == "ignored" else f"severity-{confidence}"
-        old = html.escape(original)
-        if old in rendered:
-            tooltip = f"{err_type} | Severity: {confidence} | {reason_text} | Suggested: {item.get('probable') or 'Manual review required'}"
-            mark = (f'<mark class="{css}" data-issue-mark="1" data-issue-id="{issue_id}" '
-                    f'data-severity="{html.escape(confidence, quote=True)}" '
-                    f'title="{html.escape(tooltip, quote=True)}" tabindex="0">{visible}</mark>')
-            rendered = rendered.replace(old, mark, 1)
-    return rendered
+        tooltip = f"{err_type} | Severity: {confidence} | {reason_text} | Suggested: {item.get('probable') or 'Manual review required'}"
+        parts.append(
+            f'<mark class="{css}" data-issue-mark="1" data-issue-id="{issue_id}" '
+            f'data-severity="{html.escape(confidence, quote=True)}" '
+            f'title="{html.escape(tooltip, quote=True)}" tabindex="0">{visible}</mark>'
+        )
+        cursor = end
+    parts.append(html.escape(text[cursor:]))
+    return "".join(parts)
 
 @app.get("/documents/{doc_id}/review", response_class=HTMLResponse)
 def review_workspace(request: Request, doc_id: str):

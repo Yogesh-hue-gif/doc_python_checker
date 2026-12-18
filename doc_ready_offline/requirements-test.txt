@@ -1,3 +1,3 @@
-# Optional test tooling; not needed to run the application.
+# Offline verification tooling; include these wheels in the deployment wheelhouse.
 pytest>=8.3,<10
 httpx>=0.27,<1

@@ -69,16 +69,70 @@
 </div>
 <script>
 (()=>{
- const left=document.getElementById('originalPane'),right=document.getElementById('reviewedPane');
- if(left&&right){let lock=false;for(const [a,b] of [[left,right],[right,left]])a.addEventListener('scroll',()=>{if(lock)return;lock=true;const ma=a.scrollHeight-a.clientHeight,mb=b.scrollHeight-b.clientHeight;b.scrollTop=ma>0?(a.scrollTop/ma)*mb:0;requestAnimationFrame(()=>lock=false);});}
- const rows=[...document.querySelectorAll('.issue-row')], cards=[...document.querySelectorAll('.verification-card')];let current=rows.findIndex(x=>x.classList.contains('active'));if(current<0)current=0;
- function select(id,scrollDoc=false){const row=rows.find(x=>x.dataset.issueId===id),card=document.getElementById('verify-'+id);if(!row||!card)return;rows.forEach(x=>x.classList.toggle('active',x===row));cards.forEach(x=>x.hidden=x!==card);current=rows.indexOf(row);document.querySelectorAll('mark[data-issue-id]').forEach(m=>m.classList.toggle('mark-active',m.dataset.issueId===id));if(scrollDoc){const mark=document.querySelector('mark[data-issue-id="'+CSS.escape(id)+'"]');mark?.scrollIntoView({behavior:'smooth',block:'center'});}}
+ const panes=[document.getElementById('originalPane'),document.getElementById('reviewedPane')].filter(Boolean);
+ const rows=[...document.querySelectorAll('.issue-row')];
+ const cards=[...document.querySelectorAll('.verification-card')];
+ let current=rows.findIndex(x=>x.classList.contains('active'));
+ let syncing=false;
+ if(panes.length===2){
+   for(const [a,b] of [[panes[0],panes[1]],[panes[1],panes[0]]]){
+     a.addEventListener('scroll',()=>{
+       if(syncing)return;
+       syncing=true;
+       const maxA=a.scrollHeight-a.clientHeight, maxB=b.scrollHeight-b.clientHeight;
+       b.scrollTop=maxA>0?(a.scrollTop/maxA)*maxB:0;
+       requestAnimationFrame(()=>{syncing=false;});
+     });
+   }
+ }
+ function scrollToIssueMarks(id){
+   const marks=panes.map(pane=>pane.querySelector('mark[data-issue-id="'+CSS.escape(id)+'"]'));
+   if(!marks.some(Boolean))return;
+   syncing=true;
+   marks.forEach((mark,index)=>{
+     if(!mark)return;
+     const pane=panes[index];
+     const top=mark.getBoundingClientRect().top-pane.getBoundingClientRect().top+pane.scrollTop;
+     pane.scrollTo({top:Math.max(0,top-pane.clientHeight/2),behavior:'smooth'});
+   });
+   window.setTimeout(()=>{syncing=false;},500);
+ }
+ function select(id,shouldScroll=false){
+   const row=rows.find(x=>x.dataset.issueId===id);
+   const card=document.getElementById('verify-'+id);
+   if(!row||!card)return;
+   rows.forEach(x=>x.classList.toggle('active',x===row));
+   cards.forEach(x=>x.hidden=x!==card);
+   current=rows.indexOf(row);
+   document.querySelectorAll('mark[data-issue-id]').forEach(mark=>mark.classList.toggle('mark-active',mark.dataset.issueId===id));
+   if(shouldScroll)scrollToIssueMarks(id);
+ }
  rows.forEach(row=>row.addEventListener('click',()=>select(row.dataset.issueId,true)));
- document.querySelectorAll('mark[data-issue-mark]').forEach(mark=>{mark.addEventListener('click',()=>select(mark.dataset.issueId,true));mark.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(mark.dataset.issueId,true);}})});
- document.getElementById('prevIssue')?.addEventListener('click',()=>{if(rows.length)select(rows[(current-1+rows.length)%rows.length].dataset.issueId,true)});
- document.getElementById('nextIssue')?.addEventListener('click',()=>{if(rows.length)select(rows[(current+1)%rows.length].dataset.issueId,true)});
- const filter=document.getElementById('issueFilter');filter?.addEventListener('change',()=>{rows.forEach(r=>{const v=filter.value;r.hidden=!(v==='all'||(v==='pending'&&r.dataset.status==='pending')||(['high','medium','low'].includes(v)&&r.dataset.severity===v)||(v==='resolved'&&r.dataset.status!=='pending'));});const visible=rows.filter(r=>!r.hidden);if(visible.length)select(visible[0].dataset.issueId,false);});
- const hashId=decodeURIComponent(location.hash.replace('#issue-',''));if(location.hash.startsWith('#issue-')&&rows.some(r=>r.dataset.issueId===hashId))select(hashId,false);
+ document.querySelectorAll('mark[data-issue-mark]').forEach(mark=>{
+   mark.addEventListener('click',event=>{event.stopPropagation();select(mark.dataset.issueId,true);});
+   mark.addEventListener('keydown',event=>{
+     if(event.key==='Enter'||event.key===' '){event.preventDefault();select(mark.dataset.issueId,true);}
+   });
+ });
+ document.getElementById('prevIssue')?.addEventListener('click',()=>{
+   if(rows.length)select(rows[(current-1+rows.length)%rows.length].dataset.issueId,true);
+ });
+ document.getElementById('nextIssue')?.addEventListener('click',()=>{
+   if(rows.length)select(rows[(current+1)%rows.length].dataset.issueId,true);
+ });
+ const filter=document.getElementById('issueFilter');
+ filter?.addEventListener('change',()=>{
+   rows.forEach(row=>{
+     const value=filter.value;
+     row.hidden=!(value==='all'||(value==='pending'&&row.dataset.status==='pending')||
+       (['high','medium','low'].includes(value)&&row.dataset.severity===value)||
+       (value==='resolved'&&row.dataset.status!=='pending'));
+   });
+   const visible=rows.filter(row=>!row.hidden);
+   if(visible.length)select(visible[0].dataset.issueId,false);
+ });
+ const hashId=decodeURIComponent(location.hash.replace('#issue-',''));
+ if(location.hash.startsWith('#issue-')&&rows.some(row=>row.dataset.issueId===hashId))select(hashId,true);
 })();
 </script>
 {% endblock %}

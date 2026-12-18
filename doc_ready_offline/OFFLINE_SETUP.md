@@ -38,10 +38,11 @@ start_web.bat
 Web UI: `http://127.0.0.1:8000` (localhost only).
 
 ## Initial accounts and security
-- `admin` / `ChangeMe123!`
-- `reviewer` / `ChangeMe123!`
+On first initialization, DocReady creates local `admin` and `reviewer` accounts with unique randomly generated passwords. It writes these one-time credentials to `data/INITIAL_CREDENTIALS.txt`. Read that file locally, sign in, and immediately change both passwords using Account. Protect or securely delete the credentials file after changing the passwords.
 
-Change both passwords on first use using Account. The seeded values are applied only when the SQLite database is first initialized. Remove the generated `data/` folder only before first production initialization; do not remove it after operational use because it contains the database and session signing secret.
+For unattended staging, set `DOC_AUDIT_ADMIN_PASSWORD` and `DOC_AUDIT_REVIEWER_PASSWORD` before first startup; these values are used instead of generating credentials. Never use shared default passwords in an operational deployment. Existing databases are not silently reset or overwritten by an application update.
+
+Remove the generated `data/` folder only before first production initialization; do not remove it after operational use because it contains the database and session signing secret.
 
 Session identities are stored server-side in `data/app_data.db`; the browser cookie contains only a signed opaque session ID. Logout deletes the SQLite session. Sessions expire after 8 hours by default (`DOC_AUDIT_SESSION_SECONDS`). A random persistent signing key is created in `data/session_secret.key` unless `DOC_AUDIT_SECRET` is supplied.
 
@@ -70,7 +71,13 @@ verify_application.bat
 ```
 
 ## Important functional limits
-- PDF reviewed-copy export remains byte-for-byte unchanged; PDF text rewriting is not claimed.
-- DOCX edits can simplify run-level formatting in affected paragraphs.
+- PDF reviewed-copy export adds highlights and correction-note comments for approved findings that can be located precisely. The underlying PDF text is preserved; automatic text replacement/reflow is not claimed. Review the annotations and apply final edits in an approved PDF editor.
+- DOCX replacements preserve formatting on unaffected runs in the affected paragraph; complex Word layouts (for example floating text boxes, fields, and tracked changes) still require manual verification.
 - GGUF local model inference requires a separate model file and optional `llama-cpp-python` build compatible with the exact Windows/Python target.
 - This is a local document-review system, not a hardened network-facing multi-user service. Keep it bound to localhost.
+
+## Automated Windows CI
+The GitHub Actions workflow `.github/workflows/windows-tests.yml` runs dependency installation, bytecode compilation and pytest on a Windows x64 runner with CPython 3.15 for pushes and pull requests. A successful hosted CI run is useful verification, but it does not replace building and running the actual offline wheelhouse on the target-class staging PC.
+
+## CI wheelhouse artifact
+The Windows GitHub Actions workflow also builds the complete CPython 3.15 x64 wheelhouse, runs the existing `verify_wheelhouse.bat` (which installs with `--no-index` in a clean venv and runs pytest), and uploads the wheelhouse as a short-lived Actions artifact named `docready-py315-win-x64-wheelhouse`. This is a staging artifact for validation/transfer testing, not a signed production release. Verify its manifest and follow the organization's approved media-transfer and integrity-check process before use.

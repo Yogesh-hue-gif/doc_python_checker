@@ -1,0 +1,114 @@
+name: Windows Python 3.15 verification
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "doc_ready_offline/**"
+      - ".github/workflows/windows-tests.yml"
+  push:
+    branches: [main, release/offline-hardening]
+    paths:
+      - "doc_ready_offline/**"
+      - ".github/workflows/windows-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-python-315:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: doc_ready_offline
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up CPython 3.15
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.15"
+          architecture: "x64"
+          cache: pip
+          cache-dependency-path: |
+            doc_ready_offline/requirements.txt
+            doc_ready_offline/requirements-desktop.txt
+            doc_ready_offline/requirements-ml.txt
+            doc_ready_offline/requirements-test.txt
+
+      - name: Upgrade packaging tools
+        run: python -m pip install --upgrade pip
+
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install -r requirements-desktop.txt -r requirements-ml.txt -r requirements-test.txt
+
+      - name: Compile all Python modules
+        run: python -m compileall -q .
+
+      - name: Run automated test suite
+        run: python -m pytest -q
+
+  offline-wheelhouse:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: doc_ready_offline
+    env:
+      DOCREADY_PYTHON: python
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up CPython 3.15
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.15"
+          architecture: "x64"
+
+      - name: Build Windows CPython 3.15 wheelhouse
+        run: .\prepare_wheelhouse_py315.bat
+
+      - name: Verify wheelhouse with no-index installation
+        run: .\verify_wheelhouse.bat
+
+      - name: Assemble complete offline application ZIP
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "DocReady_Offline_Python315"
+          $zip = Join-Path $env:RUNNER_TEMP "DocReady_Offline_Python315_Windows_x64.zip"
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          robocopy . $stage /E /XD .git .venv .verify_venv __pycache__ .pytest_cache data uploads exports /XF .env *.pyc
+          $copyExit = $LASTEXITCODE
+          if ($copyExit -ge 8) { exit $copyExit }
+          # Robocopy codes 0-7 are successful outcomes (including copied files).
+          $global:LASTEXITCODE = 0
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
+          if (-not (Test-Path $zip)) { throw "Offline ZIP was not created." }
+          Write-Host "Created complete package: $zip"
+          Write-Host ("ZIP size: {0:N0} bytes" -f (Get-Item $zip).Length)
+
+      - name: Upload complete offline application ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: docready-offline-package-py315-win-x64
+          path: ${{ runner.temp }}/DocReady_Offline_Python315_Windows_x64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Upload verified wheelhouse
+        uses: actions/upload-artifact@v4
+        with:
+          name: docready-py315-win-x64-wheelhouse
+          path: |
+            doc_ready_offline/wheelhouse/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
