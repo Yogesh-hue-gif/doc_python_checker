@@ -76,6 +76,30 @@ jobs:
       - name: Verify wheelhouse with no-index installation
         run: .\verify_wheelhouse.bat
 
+      - name: Assemble complete offline application ZIP
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "DocReady_Offline_Python315"
+          $zip = Join-Path $env:RUNNER_TEMP "DocReady_Offline_Python315_Windows_x64.zip"
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          robocopy . $stage /E /XD .git .venv .verify_venv __pycache__ .pytest_cache data uploads exports /XF .env *.pyc
+          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
+          if (-not (Test-Path $zip)) { throw "Offline ZIP was not created." }
+          Write-Host "Created complete package: $zip"
+          Write-Host ("ZIP size: {0:N0} bytes" -f (Get-Item $zip).Length)
+
+      - name: Upload complete offline application ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: docready-offline-package-py315-win-x64
+          path: \${{ runner.temp }}/DocReady_Offline_Python315_Windows_x64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
       - name: Upload verified wheelhouse
         uses: actions/upload-artifact@v4
         with:
