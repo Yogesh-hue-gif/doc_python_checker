@@ -84,7 +84,10 @@ jobs:
           if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           robocopy . $stage /E /XD .git .venv .verify_venv __pycache__ .pytest_cache data uploads exports /XF .env *.pyc
-          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          $copyExit = $LASTEXITCODE
+          if ($copyExit -ge 8) { exit $copyExit }
+          # Robocopy codes 0-7 are successful outcomes (including copied files).
+          $global:LASTEXITCODE = 0
           if (Test-Path $zip) { Remove-Item $zip -Force }
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
           if (-not (Test-Path $zip)) { throw "Offline ZIP was not created." }
