@@ -222,17 +222,45 @@ def document_page(request: Request, doc_id: str):
     return HTMLResponse(render(request,"document.html",doc=row,blocks=json.loads(row["blocks_json"]),findings=json.loads(row["findings_json"]),ml=json.loads(row["ml_json"] or "{}"),llm=json.loads(row["llm_json"] or "{}"),match=json.loads(row["profile_match_json"] or "{}")))
 
 def _preview_block_html(text: str, findings: list[dict], block_idx: int, reviewed: bool) -> str:
-    """Escape document text and highlight issue spans without trusting uploaded HTML."""
-    rendered = html.escape(text)
+    """Render exact, non-overlapping issue anchors for both review panes."""
+    # Match against the original plain text, not already-generated HTML. This
+    # prevents repeated/overlapping findings from nesting marks or drifting.
+    candidates = []
+    used_spans: list[tuple[int, int]] = []
     for item in findings:
         if int(item.get("block_idx", -1)) != block_idx:
             continue
         original = str(item.get("original") or "")
         if not original:
             continue
+        folded_text = text.casefold()
+        folded_needle = original.casefold()
+        cursor = 0
+        match = -1
+        while cursor <= len(text):
+            pos = folded_text.find(folded_needle, cursor)
+            if pos < 0:
+                break
+            span = (pos, pos + len(original))
+            if not any(span[0] < old_end and span[1] > old_start for old_start, old_end in used_spans):
+                match = pos
+                break
+            cursor = pos + max(1, len(original))
+        if match < 0:
+            continue
+        end = match + len(original)
+        used_spans.append((match, end))
+        candidates.append((match, end, item))
+
+    candidates.sort(key=lambda entry: (entry[0], entry[1]))
+    parts = []
+    cursor = 0
+    for start, end, item in candidates:
+        if start < cursor:
+            continue
+        parts.append(html.escape(text[cursor:start]))
         confidence = str(item.get("confidence", "low")).lower()
         reason_text = str(item.get("reason", ""))
-        reason = html.escape(reason_text, quote=True)
         issue_id = html.escape(str(item.get("error_id", "")), quote=True)
         err_type = html.escape(str(item.get("err_type", "Finding")), quote=True)
         probable = html.escape(str(item.get("probable") or "Manual review required"), quote=True)
@@ -242,16 +270,17 @@ def _preview_block_html(text: str, findings: list[dict], block_idx: int, reviewe
             visible = html.escape(str(replacement))
             css = "accepted"
         else:
-            visible = html.escape(original)
+            visible = html.escape(text[start:end])
             css = "kept" if decision == "ignored" else f"severity-{confidence}"
-        old = html.escape(original)
-        if old in rendered:
-            tooltip = f"{err_type} | Severity: {confidence} | {reason_text} | Suggested: {item.get('probable') or 'Manual review required'}"
-            mark = (f'<mark class="{css}" data-issue-mark="1" data-issue-id="{issue_id}" '
-                    f'data-severity="{html.escape(confidence, quote=True)}" '
-                    f'title="{html.escape(tooltip, quote=True)}" tabindex="0">{visible}</mark>')
-            rendered = rendered.replace(old, mark, 1)
-    return rendered
+        tooltip = f"{err_type} | Severity: {confidence} | {reason_text} | Suggested: {item.get('probable') or 'Manual review required'}"
+        parts.append(
+            f'<mark class="{css}" data-issue-mark="1" data-issue-id="{issue_id}" '
+            f'data-severity="{html.escape(confidence, quote=True)}" '
+            f'title="{html.escape(tooltip, quote=True)}" tabindex="0">{visible}</mark>'
+        )
+        cursor = end
+    parts.append(html.escape(text[cursor:]))
+    return "".join(parts)
 
 @app.get("/documents/{doc_id}/review", response_class=HTMLResponse)
 def review_workspace(request: Request, doc_id: str):
