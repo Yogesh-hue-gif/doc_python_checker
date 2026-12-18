@@ -2,14 +2,15 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo Verifying CPython 3.15 x64 wheelhouse...
-py -3.15 -c "import sys,struct; assert sys.version_info[:2]==(3,15); assert struct.calcsize('P')==8; print(sys.version)"
+if not defined DOCREADY_PYTHON set "DOCREADY_PYTHON=py -3.15"
+%DOCREADY_PYTHON% -c "import sys,struct; assert sys.version_info[:2]==(3,15); assert struct.calcsize('P')==8; print(sys.version)"
 if errorlevel 1 exit /b 1
 if not exist wheelhouse\*.whl (
   echo ERROR: No .whl files found in wheelhouse.
   exit /b 2
 )
 if exist .verify_venv rmdir /s /q .verify_venv
-py -3.15 -m venv .verify_venv
+%DOCREADY_PYTHON% -m venv .verify_venv
 if errorlevel 1 exit /b 1
 .verify_venv\Scripts\python -m pip install --no-index --find-links=wheelhouse -r requirements-py315-win_amd64.txt
 if errorlevel 1 (
