@@ -35,32 +35,32 @@ SPELL_CHECKER.word_frequency.load_words(
 # in the dictionary and still be wrong in a particular construction.
 _CONTEXT_RULES: tuple[tuple[re.Pattern[str], str, str, str], ...] = (
     (
-        re.compile(r"\\byour(?=\\s+welcome\\b)", re.I),
+        re.compile(r"\byour(?=\s+welcome\b)", re.I),
         "you're", "High",
         "The conventional response is 'you're welcome' (you are welcome).",
     ),
     (
-        re.compile(r"\\bits(?=\\s+(?:a|an)\\b)", re.I),
+        re.compile(r"\bits(?=\s+(?:a|an)\b)", re.I),
         "it's", "High",
         "Use 'it's' for 'it is' before an article in this construction.",
     ),
     (
-        re.compile(r"\\bto(?=\\s+(?:many|much|few|little)\\b)", re.I),
+        re.compile(r"\bto(?=\s+(?:many|much|few|little)\b)", re.I),
         "too", "High",
         "Use 'too' to mean 'excessively' or 'more than desired'.",
     ),
     (
-        re.compile(r"\\b((?:is|are|was|were|comes|came|obtained|derived|taken|collected|downloaded|extracted)\\s+)form(?=\\s+(?:the|a|an|this|that|these|those|our|their)\\b)", re.I),
+        re.compile(r"\b((?:is|are|was|were|comes|came|obtained|derived|taken|collected|downloaded|extracted)\s+)form(?=\s+(?:the|a|an|this|that|these|those|our|their)\b)", re.I),
         "{prefix}from", "Medium",
         "This sentence construction likely requires the preposition 'from', not the noun 'form'.",
     ),
     (
-        re.compile(r"\\bpubic(?=\\s+(?:area|access|notice|domain|key|interface|information|website|facing)\\b)", re.I),
+        re.compile(r"\bpubic(?=\s+(?:area|access|notice|domain|key|interface|information|website|facing)\b)", re.I),
         "public", "High",
         "In this context, 'public' is likely intended; 'pubic' has a different meaning.",
     ),
     (
-        re.compile(r"\\b(could|would|should)\\s+of\\b", re.I),
+        re.compile(r"\b(could|would|should)\s+of\b", re.I),
         "{modal} have", "High",
         "The standard construction is 'could/would/should have', not 'of'.",
     ),
