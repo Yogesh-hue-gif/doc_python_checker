@@ -1,4 +1,4 @@
-﻿import json
+import json
 import re
 from collections import Counter
 from pathlib import Path
@@ -228,7 +228,7 @@ def run_all_engines(
     if "unit_param" in active:
         for idx, b in enumerate(blocks):
             txt = b.text
-            for m in re.finditer(r"\b(\d+(?:\.\d+)?)(Â°C|Â°F|K|mm|cm|m|kg|g|bar|Pa|kPa|MPa|Hz|kHz|MHz|GHz)\b", txt):
+            for m in re.finditer(r"\b(\d+(?:\.\d+)?)(°C|°F|K|mm|cm|m|kg|g|bar|Pa|kPa|MPa|Hz|kHz|MHz|GHz)\b", txt):
                 num, unit = m.group(1), m.group(2)
                 add_err(
                     idx,
@@ -240,7 +240,7 @@ def run_all_engines(
                     "Missing space between numeric value and SI/engineering unit.",
                 )
 
-            for m in re.finditer(r"\b(\d+(?:\.\d+)?)\s*Â°F\b", txt):
+            for m in re.finditer(r"\b(\d+(?:\.\d+)?)\s*°F\b", txt):
                 f_val = float(m.group(1))
                 c_val = round((f_val - 32.0) * 5.0 / 9.0, 2)
                 add_err(
@@ -248,9 +248,9 @@ def run_all_engines(
                     b.location,
                     "unit_param",
                     m.group(0),
-                    f"{c_val} Â°C",
+                    f"{c_val} °C",
                     "Medium",
-                    f"Imperial Â°F value ({f_val} Â°F) detected; probable SI equivalent is {c_val} Â°C.",
+                    f"Imperial °F value ({f_val} °F) detected; probable SI equivalent is {c_val} °C.",
                 )
 
     # --- 6. Fixed Template Analyzer ---
@@ -321,9 +321,9 @@ def run_all_engines(
                     b.location,
                     "standards",
                     "Abstract--",
-                    "Abstractâ€”",
+                    "Abstract—",
                     "High",
-                    "IEEE style uses em-dash (Abstractâ€”) rather than double hyphen (--).",
+                    "IEEE style uses em-dash (Abstract—) rather than double hyphen (--).",
                 )
             for m in re.finditer(r"\b(TI|PI|FI|LI|FIC|PIC|TIC|XV|HV|PV)(\d{2,4})\b", b.text):
                 prefix, num = m.group(1), m.group(2)
