@@ -159,7 +159,7 @@ def run_all_engines(
         for idx, b in enumerate(blocks):
             txt = b.text
             # Explicit technical typo overrides remain high-confidence.
-            for m in re.finditer(r"\\b([A-Za-z]+)\\b", txt):
+            for m in re.finditer(r"\b([A-Za-z]+)\b", txt):
                 w = m.group(1)
                 low = w.casefold()
                 if low in typos:
