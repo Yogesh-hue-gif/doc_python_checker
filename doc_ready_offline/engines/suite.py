@@ -5,6 +5,20 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 from models import DocBlock, DetectedError
 from engines.intelligence import run_intelligence_checks
+from spellchecker import SpellChecker
+
+SPELL_CHECKER = SpellChecker()
+SPELL_CHECKER.word_frequency.load_words([
+    "drdo", "hemrl", "docready", "specguard",
+    "aerodynamics", "thermodynamics", "metrology",
+    "spectroscopy", "electromagnetic", "calibration",
+    "parameter", "parameters", "algorithm", "algorithms",
+    "configuration", "configurations", "methodology",
+    "characterization", "optimization", "normalization",
+    "serialization", "deserialization", "pythonic",
+    "numpy", "pandas", "fastapi", "pydantic",
+    "sqlalchemy", "pytest", "javascript", "typescript",
+])
 
 RULES_DIR = Path(__file__).resolve().parent.parent / "rules"
 OFFLINE_RULES_PATH = RULES_DIR / "offline_rules.json"
@@ -174,6 +188,25 @@ def run_all_engines(
                     if w.istitle() and fix.islower():
                         fix = fix.capitalize()
                     add_err(idx, b.location, "grammar_vocab", w, fix, "High", f"Technical typo/spelling check -> '{fix}'.")
+                elif (
+                    len(w) >= 3
+                    and w.isalpha()
+                    and not w.isupper()
+                    and not SPELL_CHECKER.known([low])
+                ):
+                    suggestion = SPELL_CHECKER.correction(low)
+                    if suggestion and suggestion != low:
+                        if w.istitle():
+                            suggestion = suggestion.capitalize()
+                        add_err(
+                            idx,
+                            b.location,
+                            "grammar_vocab",
+                            w,
+                            suggestion,
+                            "Medium",
+                            f"Possible English spelling error. Suggested correction: '{suggestion}'.",
+                        )
 
     # --- 5. Parameter Extraction & Unit Normalizer ---
     if "unit_param" in active:

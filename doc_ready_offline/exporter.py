@@ -20,20 +20,46 @@ def _apply_replacements(text: str, errors: list) -> str:
 
 
 def _replace_docx_paragraph(paragraph, old: str, new: str) -> bool:
-    if old not in paragraph.text:
+    if not old or old not in paragraph.text:
         return False
-    # Preserve the first run's formatting where possible.
+
     runs = paragraph.runs
     if not runs:
-        paragraph.add_run(paragraph.text.replace(old, new, 1))
-        return True
-    combined = paragraph.text
-    updated = combined.replace(old, new, 1)
-    runs[0].text = updated
-    for run in runs[1:]:
-        run.text = ""
-    return True
+        return False
 
+    # Locate the text across runs and preserve formatting of unaffected runs.
+    combined = "".join(run.text for run in runs)
+    start = combined.find(old)
+    if start < 0:
+        return False
+
+    end = start + len(old)
+    positions = []
+    cursor = 0
+
+    for run in runs:
+        run_start = cursor
+        run_end = cursor + len(run.text)
+        positions.append((run_start, run_end))
+        cursor = run_end
+
+    first = next(i for i, (a, b) in enumerate(positions) if a <= start < b)
+    last = next(i for i, (a, b) in enumerate(positions) if a < end <= b)
+
+    first_start = start - positions[first][0]
+    last_end = end - positions[last][0]
+
+    if first == last:
+        runs[first].text = (
+            runs[first].text[:first_start] + new + runs[first].text[last_end:]
+        )
+    else:
+        runs[first].text = runs[first].text[:first_start] + new
+        for i in range(first + 1, last):
+            runs[i].text = ""
+        runs[last].text = runs[last].text[last_end:]
+
+    return True
 
 def _export_docx(session: DocumentSession, target: Path) -> Path:
     from docx import Document
@@ -50,14 +76,20 @@ def _export_docx(session: DocumentSession, target: Path) -> Path:
             if para_idx < len(paragraphs):
                 done = _replace_docx_paragraph(paragraphs[para_idx], err.original, err.final_text)
         elif meta.get("kind") == "table":
-            table_idx, row_idx = int(meta.get("t", 0)) - 1, int(meta.get("r", 0)) - 1
-            if 0 <= table_idx < len(doc.tables) and 0 <= row_idx < len(doc.tables[table_idx].rows):
-                for cell in doc.tables[table_idx].rows[row_idx].cells:
-                    for para in cell.paragraphs:
-                        if _replace_docx_paragraph(para, err.original, err.final_text):
-                            done = True
-                            break
-                    if done: break
+            table_idx = int(meta.get("t", 0)) - 1
+            row_idx = int(meta.get("r", 0)) - 1
+            col_idx = int(meta.get("c", 0)) - 1
+
+            if (
+                0 <= table_idx < len(doc.tables)
+                and 0 <= row_idx < len(doc.tables[table_idx].rows)
+                and 0 <= col_idx < len(doc.tables[table_idx].rows[row_idx].cells)
+            ):
+                cell = doc.tables[table_idx].rows[row_idx].cells[col_idx]
+                for para in cell.paragraphs:
+                    if _replace_docx_paragraph(para, err.original, err.final_text):
+                        done = True
+                        break
         # If the parser's block metadata cannot be mapped, do not guess a target.
     doc.save(target)
     return target

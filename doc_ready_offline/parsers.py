@@ -1,4 +1,4 @@
-import csv
+﻿import csv
 import json
 from pathlib import Path
 from typing import List
@@ -42,18 +42,26 @@ def _parse_docx(path: Path) -> List[DocBlock]:
     for t_i, table in enumerate(doc.tables, start=1):
         expected_cols = len(table.columns)
         for r_i, row in enumerate(table.rows, start=1):
-            cells = [c.text.strip() for c in row.cells]
-            row_txt = " | ".join(cells)
-            if row_txt.strip(" |"):
-                blocks.append(
-                    DocBlock(
-                        f"B{idx}",
-                        f"Grid T{t_i} R{r_i}",
-                        row_txt,
-                        {"kind": "table", "t": t_i, "r": r_i, "cols": len(cells), "expected_cols": expected_cols, "raw_text": " | ".join(raw_cells)},
+            for c_i, cell in enumerate(row.cells, start=1):
+                cell_text = cell.text.strip()
+                if cell_text:
+                    blocks.append(
+                        DocBlock(
+                            f"B{idx}",
+                            f"Grid T{t_i} R{r_i} C{c_i}",
+                            cell_text,
+                            {
+                                "kind": "table",
+                                "t": t_i,
+                                "r": r_i,
+                                "c": c_i,
+                                "cols": len(row.cells),
+                                "expected_cols": expected_cols,
+                                "raw_text": cell_text,
+                            },
+                        )
                     )
-                )
-                idx += 1
+                    idx += 1
     return blocks
 
 
@@ -202,3 +210,4 @@ def _parse_json(path: Path) -> List[DocBlock]:
 
     walk(data, "")
     return blocks
+

@@ -101,6 +101,40 @@ class ProjectSmokeTests(unittest.TestCase):
                 elif ext==".xlsx":
                     self.assertEqual(load_workbook(out).active["A2"].value,new)
 
+    def test_docx_table_correction_targets_exact_cell(self):
+        source = self.tmp / "table_test.docx"
+        doc = Document()
+        table = doc.add_table(rows=2, cols=2)
+        table.cell(0, 0).text = "Header A"
+        table.cell(0, 1).text = "Header B"
+        table.cell(1, 0).text = "32"
+        table.cell(1, 1).text = "32"
+        doc.save(source)
+
+        blocks = parse_file(source)
+        target_idx = next(
+            i for i, b in enumerate(blocks)
+            if b.meta.get("kind") == "table"
+            and b.meta.get("r") == 2
+            and b.meta.get("c") == 2
+        )
+
+        session = DocumentSession(source, blocks)
+        block = blocks[target_idx]
+        session.errors = [
+            DetectedError(
+                "E901", target_idx, block.location,
+                "manual_test", "32", "64", "High", "test",
+                decision="manual", final_text="64"
+            )
+        ]
+
+        output = save_new_copy(session, self.tmp / "table_edited.docx")
+        result = Document(output)
+
+        self.assertEqual(result.tables[0].cell(1, 0).text, "32")
+        self.assertEqual(result.tables[0].cell(1, 1).text, "64")
+
     def test_llm_disabled_by_default(self):
         result=resolve_issues([{"error_id":"E001","decision":"pending"}])
         self.assertFalse(result["available"])

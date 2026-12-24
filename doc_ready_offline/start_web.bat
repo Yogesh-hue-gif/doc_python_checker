@@ -1,20 +1,28 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+
 if not exist "data" mkdir "data"
-set "PY=py -3.15"
-if exist "%~dp0.venv\Scripts\python.exe" set "PY=%~dp0.venv\Scripts\python.exe"
-%PY% -c "import sys; assert sys.version_info[:2]==(3,15), 'DocReady deployment requires Python 3.15.x'"
-if errorlevel 1 (
-  echo ERROR: Python 3.15 is required. Run install_offline.bat first.
-  pause
-  exit /b 1
+
+if exist "%~dp0.venv\Scripts\python.exe" (
+    "%~dp0.venv\Scripts\python.exe" -c "import sys; assert sys.version_info[:2] == (3,15), 'Python 3.15.x required'"
+    if errorlevel 1 goto :error
+
+    echo Starting DocReady Offline Web App on http://127.0.0.1:8000
+    "%~dp0.venv\Scripts\python.exe" -m uvicorn app:app --host 127.0.0.1 --port 8000
+) else (
+    py -3.15 -c "import sys; assert sys.version_info[:2] == (3,15), 'Python 3.15.x required'"
+    if errorlevel 1 goto :error
+
+    echo Starting DocReady Offline Web App on http://127.0.0.1:8000
+    py -3.15 -m uvicorn app:app --host 127.0.0.1 --port 8000
 )
-echo Starting DocReady Offline Web App on http://127.0.0.1:8000
-echo Initial login: admin / ChangeMe123!  Change this password before operational use.
-"%PY%" -m uvicorn app:app --host 127.0.0.1 --port 8000
-if errorlevel 1 (
-  echo.
-  echo Startup failed. Check requirements and Python version.
-  pause
-)
+
+if errorlevel 1 goto :error
+exit /b 0
+
+:error
+echo.
+echo Startup failed. Check Python version and requirements.
+pause
+exit /b 1

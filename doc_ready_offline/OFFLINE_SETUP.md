@@ -1,4 +1,4 @@
-# DocReady Offline — CPython 3.15 / Windows x64 Deployment
+﻿# DocReady Offline â€” CPython 3.15 / Windows x64 Deployment
 
 ## Target
 - CPython **3.15.x**, 64-bit (`win_amd64`)
@@ -38,13 +38,30 @@ start_web.bat
 Web UI: `http://127.0.0.1:8000` (localhost only).
 
 ## Initial accounts and security
-- `admin` / `ChangeMe123!`
-- `reviewer` / `ChangeMe123!`
 
-Change both passwords on first use using Account. The seeded values are applied only when the SQLite database is first initialized. Remove the generated `data/` folder only before first production initialization; do not remove it after operational use because it contains the database and session signing secret.
+The desktop application runs locally without web account initialization.
 
-Session identities are stored server-side in `data/app_data.db`; the browser cookie contains only a signed opaque session ID. Logout deletes the SQLite session. Sessions expire after 8 hours by default (`DOC_AUDIT_SESSION_SECONDS`). A random persistent signing key is created in `data/session_secret.key` unless `DOC_AUDIT_SECRET` is supplied.
+The web application creates the initial dmin and eviewer accounts
+when its SQLite database is initialized for the first time.
 
+For a fresh web installation, set these environment variables before
+starting the web application:
+
+- DOC_AUDIT_ADMIN_PASSWORD
+- DOC_AUDIT_REVIEWER_PASSWORD
+
+Choose strong, different passwords. The application requires both values
+when creating the initial accounts. Existing accounts are preserved on
+later startups.
+
+Do not delete the data/ folder after operational use. It contains the
+database and session signing secret.
+
+Session identities are stored server-side in data/app_data.db; the browser
+cookie contains only a signed opaque session ID. Logout deletes the SQLite
+session. Sessions expire after 8 hours by default
+(DOC_AUDIT_SESSION_SECONDS). A random persistent signing key is created in
+data/session_secret.key unless DOC_AUDIT_SECRET is supplied.
 ## SQLite storage
 - `data/app_data.db`: users, roles, documents, profiles, audit logs and sessions.
 - `data/uploads/`: uploaded source copies.
@@ -71,6 +88,8 @@ verify_application.bat
 
 ## Important functional limits
 - PDF reviewed-copy export remains byte-for-byte unchanged; PDF text rewriting is not claimed.
-- DOCX edits can simplify run-level formatting in affected paragraphs.
+- DOCX corrections preserve unaffected runs. A correction spanning multiple differently formatted runs inherits the first affected run's formatting.
 - GGUF local model inference requires a separate model file and optional `llama-cpp-python` build compatible with the exact Windows/Python target.
 - This is a local document-review system, not a hardened network-facing multi-user service. Keep it bound to localhost.
+
+

@@ -7,3 +7,5 @@ itsdangerous==2.2.0
 python-docx==1.2.0
 PyMuPDF==1.27.1
 openpyxl==3.1.5
+
+pyspellchecker==0.9.1

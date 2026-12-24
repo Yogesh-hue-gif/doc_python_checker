@@ -1,1 +1,21 @@
-The subsystem test report was compiled on 32/13/2026 to validate telemetry packet latency across 15 nodes. During baseline trials, the propulsion controller experienced a 145.8% duty cycle spike, exceeding the maximum rated threshold of 100%, while ambient chamber pressure fluctuated between -4.2 bar and 18.6 bar under vacuum conditions. As shown in Figure 4, timing jitter remained below 2.5 ms, however Figure 2 is missing from the appendix and Section 7.4 references Table 9 which does not exist in this revision. Furthermore, the engineering team noted that "their are to many unverified assumptions in the calibration log" and "the sensor array lose synchronization when voltage drops below 3.3V". In Appendix B, the propellant mass was listed as 42.5 kg on page 3 but later recorded as 425.0 kg in the summary table without explanation. Finally, acronyms such as IMU, telemetry, and EMC appear inconsistently across headings, and a trailing space and double..period remain uncorrected in the final conclusion.
+@echo off
+setlocal EnableExtensions
+cd /d "%~dp0"
+echo Starting DocReady Offline Desktop...
+if exist ".venv\Scripts\python.exe" (
+  ".venv\Scripts\python.exe" main.py
+) else (
+  py -3.15 -c "import sys; assert sys.version_info[:2] == (3,15), 'Python 3.15.x is required'"
+  if errorlevel 1 (
+    echo ERROR: Python 3.15 is not available. Run install_offline.bat first.
+    pause
+    exit /b 1
+  )
+  py -3.15 main.py
+)
+if errorlevel 1 (
+  echo.
+  echo Desktop application exited with an error. Check the message above.
+  pause
+  exit /b 1
+)
