@@ -1,4 +1,4 @@
-import json
+﻿import json
 import re
 from collections import Counter
 from pathlib import Path
@@ -153,27 +153,67 @@ def run_all_engines(
                     f"Row has {cols} columns vs {exp_cols} expected columns in table.",
                 )
 
+
     # --- 4. Technical Grammar & Vocabulary Engine ---
     if "grammar_vocab" in active:
         typos: Dict[str, str] = rules.get("tech_typos", {})
+
         for idx, b in enumerate(blocks):
             txt = b.text
-            # Explicit technical typo overrides remain high-confidence.
+
+            # 1. Duplicate consecutive words
+            for m in re.finditer(
+                r"\b([A-Za-z]+)\s+\1\b",
+                txt,
+                flags=re.IGNORECASE,
+            ):
+                add_err(
+                    idx, b.location, "grammar_vocab",
+                    m.group(0), m.group(1), "High",
+                    "Duplicate consecutive word."
+                )
+
+            # 2. Repeated punctuation
+            for m in re.finditer(r"([.,!?;:])\1+", txt):
+                add_err(
+                    idx, b.location, "grammar_vocab",
+                    m.group(0), m.group(1), "High",
+                    "Repeated punctuation mark."
+                )
+
+            # 3. Multiple consecutive spaces
+            for m in re.finditer(r"(?<!^)[ ]{2,}", txt):
+                add_err(
+                    idx, b.location, "grammar_vocab",
+                    m.group(0), " ", "High",
+                    "Multiple consecutive spaces."
+                )
+
+            # 4. Explicit technical typo overrides
             for m in re.finditer(r"\b([A-Za-z]+)\b", txt):
                 w = m.group(1)
                 low = w.casefold()
+
                 if low in typos:
                     fix = typos[low]
+
                     if w.istitle() and fix.islower():
                         fix = fix.capitalize()
-                    add_err(idx, b.location, "grammar_vocab", w, fix, "High", f"Technical typo/spelling check -> '{fix}'.")
 
-            # General spelling and contextual word-choice checks are independent
-            # of format profiles and their training samples.
+                    add_err(
+                        idx, b.location, "grammar_vocab",
+                        w, fix, "High",
+                        f"Technical typo/spelling check -> '{fix}'."
+                    )
+
+            # 5. General offline spelling and contextual checks
+            # Independent of profiles and training samples.
             for finding in check_spelling(txt):
                 original = finding["original"]
+
                 if original.casefold() in typos:
                     continue
+
                 add_err(
                     idx,
                     b.location,
@@ -188,7 +228,7 @@ def run_all_engines(
     if "unit_param" in active:
         for idx, b in enumerate(blocks):
             txt = b.text
-            for m in re.finditer(r"\b(\d+(?:\.\d+)?)(°C|°F|K|mm|cm|m|kg|g|bar|Pa|kPa|MPa|Hz|kHz|MHz|GHz)\b", txt):
+            for m in re.finditer(r"\b(\d+(?:\.\d+)?)(Â°C|Â°F|K|mm|cm|m|kg|g|bar|Pa|kPa|MPa|Hz|kHz|MHz|GHz)\b", txt):
                 num, unit = m.group(1), m.group(2)
                 add_err(
                     idx,
@@ -200,7 +240,7 @@ def run_all_engines(
                     "Missing space between numeric value and SI/engineering unit.",
                 )
 
-            for m in re.finditer(r"\b(\d+(?:\.\d+)?)\s*°F\b", txt):
+            for m in re.finditer(r"\b(\d+(?:\.\d+)?)\s*Â°F\b", txt):
                 f_val = float(m.group(1))
                 c_val = round((f_val - 32.0) * 5.0 / 9.0, 2)
                 add_err(
@@ -208,9 +248,9 @@ def run_all_engines(
                     b.location,
                     "unit_param",
                     m.group(0),
-                    f"{c_val} °C",
+                    f"{c_val} Â°C",
                     "Medium",
-                    f"Imperial °F value ({f_val} °F) detected; probable SI equivalent is {c_val} °C.",
+                    f"Imperial Â°F value ({f_val} Â°F) detected; probable SI equivalent is {c_val} Â°C.",
                 )
 
     # --- 6. Fixed Template Analyzer ---
@@ -281,9 +321,9 @@ def run_all_engines(
                     b.location,
                     "standards",
                     "Abstract--",
-                    "Abstract—",
+                    "Abstractâ€”",
                     "High",
-                    "IEEE style uses em-dash (Abstract—) rather than double hyphen (--).",
+                    "IEEE style uses em-dash (Abstractâ€”) rather than double hyphen (--).",
                 )
             for m in re.finditer(r"\b(TI|PI|FI|LI|FIC|PIC|TIC|XV|HV|PV)(\d{2,4})\b", b.text):
                 prefix, num = m.group(1), m.group(2)

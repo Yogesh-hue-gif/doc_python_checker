@@ -105,6 +105,43 @@ class OfflineSpellingTests(unittest.TestCase):
             finding["original"],
         )
 
+    def test_legacy_grammar_checks_are_preserved(self):
+        block = DocBlock(
+            block_id="grammar-regression-1",
+            location="Page 1",
+            text="The the sensor works!!  Please inspect.",
+        )
+
+        findings = run_all_engines(
+            [block],
+            enabled_engines={"grammar_vocab"},
+        )
+
+        detected = {
+            (item.original, item.probable, item.reason)
+            for item in findings
+        }
+
+        self.assertTrue(
+            any(
+                original.casefold() == "the the"
+                and (probable or "").casefold() == "the"
+                and reason == "Duplicate consecutive word."
+                for original, probable, reason in detected
+            ),
+            "Duplicate consecutive word check is missing.",
+        )
+
+        self.assertIn(
+            ("!!", "!", "Repeated punctuation mark."),
+            detected,
+        )
+
+        self.assertIn(
+            ("  ", " ", "Multiple consecutive spaces."),
+            detected,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
