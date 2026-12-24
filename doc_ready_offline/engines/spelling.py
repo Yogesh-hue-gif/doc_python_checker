@@ -35,38 +35,33 @@ SPELL_CHECKER.word_frequency.load_words(
 # in the dictionary and still be wrong in a particular construction.
 _CONTEXT_RULES: tuple[tuple[re.Pattern[str], str, str, str], ...] = (
     (
-        re.compile(r"\btheir(?=\s+(?:is|are|was|were)\b)", re.I),
-        "there", "High",
-        "Use 'there' as the existential subject; 'their' is possessive.",
-    ),
-    (
-        re.compile(r"\byour(?=\s+welcome\b)", re.I),
+        re.compile(r"\\byour(?=\\s+welcome\\b)", re.I),
         "you're", "High",
         "The conventional response is 'you're welcome' (you are welcome).",
     ),
     (
-        re.compile(r"\bits(?=\s+(?:a|an)\b)", re.I),
+        re.compile(r"\\bits(?=\\s+(?:a|an)\\b)", re.I),
         "it's", "High",
         "Use 'it's' for 'it is' before an article in this construction.",
     ),
     (
-        re.compile(r"\bto(?=\s+(?:many|much|few|little)\b)", re.I),
+        re.compile(r"\\bto(?=\\s+(?:many|much|few|little)\\b)", re.I),
         "too", "High",
         "Use 'too' to mean 'excessively' or 'more than desired'.",
     ),
     (
-        re.compile(r"\bform(?=\s+(?:the|a|an|this|that|these|those|our|their)\b)", re.I),
-        "from", "Medium",
-        "This construction may require the preposition 'from', not the noun 'form'; verify the sentence.",
+        re.compile(r"\\b((?:is|are|was|were|comes|came|obtained|derived|taken|collected|downloaded|extracted)\\s+)form(?=\\s+(?:the|a|an|this|that|these|those|our|their)\\b)", re.I),
+        "{prefix}from", "Medium",
+        "This sentence construction likely requires the preposition 'from', not the noun 'form'.",
     ),
     (
-        re.compile(r"\bpubic(?=\s+(?:area|access|notice|domain|key|interface|information|website|facing)\b)", re.I),
+        re.compile(r"\\bpubic(?=\\s+(?:area|access|notice|domain|key|interface|information|website|facing)\\b)", re.I),
         "public", "High",
         "In this context, 'public' is likely intended; 'pubic' has a different meaning.",
     ),
     (
-        re.compile(r"\b(?:could|would|should)\s+of\b", re.I),
-        "have", "High",
+        re.compile(r"\\b(could|would|should)\\s+of\\b", re.I),
+        "{modal} have", "High",
         "The standard construction is 'could/would/should have', not 'of'.",
     ),
 )
@@ -114,8 +109,13 @@ def check_spelling(text: str, checker: SpellChecker | None = None) -> list[dict[
     for pattern, replacement, confidence, reason in _CONTEXT_RULES:
         for match in pattern.finditer(text):
             original = match.group(0)
-            add(match.start(), match.end(), original,
-                _preserve_case(original, replacement), confidence, reason)
+            if replacement == "{prefix}from":
+                suggestion = match.group(1) + "from"
+            elif replacement == "{modal} have":
+                suggestion = match.group(1) + " have"
+            else:
+                suggestion = _preserve_case(original, replacement)
+            add(match.start(), match.end(), original, suggestion, confidence, reason)
 
     # Then check every ordinary English token, regardless of whether it ever
     # appeared in a training/profile sample. Ignore acronyms and identifiers.
