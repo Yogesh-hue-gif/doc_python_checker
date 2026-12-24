@@ -5,20 +5,7 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 from models import DocBlock, DetectedError
 from engines.intelligence import run_intelligence_checks
-from spellchecker import SpellChecker
-
-SPELL_CHECKER = SpellChecker()
-SPELL_CHECKER.word_frequency.load_words([
-    "drdo", "hemrl", "docready", "specguard",
-    "aerodynamics", "thermodynamics", "metrology",
-    "spectroscopy", "electromagnetic", "calibration",
-    "parameter", "parameters", "algorithm", "algorithms",
-    "configuration", "configurations", "methodology",
-    "characterization", "optimization", "normalization",
-    "serialization", "deserialization", "pythonic",
-    "numpy", "pandas", "fastapi", "pydantic",
-    "sqlalchemy", "pytest", "javascript", "typescript",
-])
+from engines.spelling import check_spelling
 
 RULES_DIR = Path(__file__).resolve().parent.parent / "rules"
 OFFLINE_RULES_PATH = RULES_DIR / "offline_rules.json"
@@ -171,42 +158,31 @@ def run_all_engines(
         typos: Dict[str, str] = rules.get("tech_typos", {})
         for idx, b in enumerate(blocks):
             txt = b.text
-            for m in re.finditer(r"\b([A-Za-z]+)\s+\1\b", txt, flags=re.IGNORECASE):
-                add_err(idx, b.location, "grammar_vocab", m.group(0), m.group(1), "High", "Duplicate consecutive word.")
-
-            for m in re.finditer(r"([.,!?;:])\1+", txt):
-                add_err(idx, b.location, "grammar_vocab", m.group(0), m.group(1), "High", "Repeated punctuation mark.")
-
-            for m in re.finditer(r"(?<!^)[ ]{2,}", txt):
-                add_err(idx, b.location, "grammar_vocab", m.group(0), " ", "High", "Multiple consecutive spaces.")
-
-            for m in re.finditer(r"\b([A-Za-z]+)\b", txt):
+            # Explicit technical typo overrides remain high-confidence.
+            for m in re.finditer(r"\\b([A-Za-z]+)\\b", txt):
                 w = m.group(1)
-                low = w.lower()
+                low = w.casefold()
                 if low in typos:
                     fix = typos[low]
                     if w.istitle() and fix.islower():
                         fix = fix.capitalize()
                     add_err(idx, b.location, "grammar_vocab", w, fix, "High", f"Technical typo/spelling check -> '{fix}'.")
-                elif (
-                    len(w) >= 3
-                    and w.isalpha()
-                    and not w.isupper()
-                    and not SPELL_CHECKER.known([low])
-                ):
-                    suggestion = SPELL_CHECKER.correction(low)
-                    if suggestion and suggestion != low:
-                        if w.istitle():
-                            suggestion = suggestion.capitalize()
-                        add_err(
-                            idx,
-                            b.location,
-                            "grammar_vocab",
-                            w,
-                            suggestion,
-                            "Medium",
-                            f"Possible English spelling error. Suggested correction: '{suggestion}'.",
-                        )
+
+            # General spelling and contextual word-choice checks are independent
+            # of format profiles and their training samples.
+            for finding in check_spelling(txt):
+                original = finding["original"]
+                if original.casefold() in typos:
+                    continue
+                add_err(
+                    idx,
+                    b.location,
+                    "grammar_vocab",
+                    original,
+                    finding["suggestion"],
+                    finding["confidence"],
+                    finding["reason"],
+                )
 
     # --- 5. Parameter Extraction & Unit Normalizer ---
     if "unit_param" in active:
