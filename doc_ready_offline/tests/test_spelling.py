@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 import unittest
@@ -8,10 +9,16 @@ from models import DocBlock
 
 
 class OfflineSpellingTests(unittest.TestCase):
+
     def test_general_dictionary_detects_words_absent_from_profiles(self):
         text = "The sensor recieved the measurment during testing."
         findings = check_spelling(text)
-        replacements = {item["original"].casefold(): item["suggestion"].casefold() for item in findings}
+
+        replacements = {
+            item["original"].casefold(): item["suggestion"].casefold()
+            for item in findings
+        }
+
         self.assertEqual(replacements.get("recieved"), "received")
         self.assertEqual(replacements.get("measurment"), "measurement")
 
@@ -21,8 +28,14 @@ class OfflineSpellingTests(unittest.TestCase):
             "The pubic access is restricted. "
             "Your welcome."
         )
+
         findings = check_spelling(text)
-        replacements = {item["original"].casefold(): item["suggestion"].casefold() for item in findings}
+
+        replacements = {
+            item["original"].casefold(): item["suggestion"].casefold()
+            for item in findings
+        }
+
         self.assertEqual(replacements.get("are form"), "are from")
         self.assertEqual(replacements.get("pubic"), "public")
         self.assertEqual(replacements.get("your"), "you're")
@@ -39,13 +52,58 @@ class OfflineSpellingTests(unittest.TestCase):
         block = DocBlock(
             block_id="spelling-1",
             location="Page 1",
-            text="The sensor recieved data from the measurment unit. Their is a fault.",
+            text=(
+                "The sensor recieved data from the measurment unit. "
+                "Their is a fault."
+            ),
         )
-        findings = run_all_engines([block], enabled_engines={"grammar_vocab"})
-        replacements = {(item.original.casefold(), (item.probable or "").casefold()) for item in findings}
+
+        findings = run_all_engines(
+            [block],
+            enabled_engines={"grammar_vocab"},
+        )
+
+        replacements = {
+            (item.original.casefold(), (item.probable or "").casefold())
+            for item in findings
+        }
+
         self.assertIn(("recieved", "received"), replacements)
         self.assertIn(("measurment", "measurement"), replacements)
-        self.assertTrue(any("their is" in item.original.casefold() for item in findings))
+
+        self.assertTrue(
+            any("their is" in item.original.casefold() for item in findings)
+        )
+
+    def test_scientific_units_and_measurements_are_protected(self):
+        text = (
+            "The temperature is 25°C and pressure is 2 MPa. "
+            "The specimen length is 10 mm and load is 5 kN."
+        )
+
+        self.assertEqual(check_spelling(text), [])
+
+    def test_common_scientific_and_engineering_terms_are_protected(self):
+        text = (
+            "The spectrometer measured calibration accuracy "
+            "using a thermocouple and accelerometer."
+        )
+
+        self.assertEqual(check_spelling(text), [])
+
+    def test_findings_preserve_exact_source_offsets(self):
+        text = "The sensor recieved data."
+        findings = check_spelling(text)
+
+        finding = next(
+            item for item in findings
+            if item["original"].casefold() == "recieved"
+        )
+
+        self.assertEqual(
+            text[finding["start"]:finding["end"]],
+            finding["original"],
+        )
 
 
 if __name__ == "__main__":
