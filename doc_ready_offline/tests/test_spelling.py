@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+import unittest
+
+from engines.spelling import check_spelling
+from engines.suite import run_all_engines
+from models import DocBlock
+
+
+class OfflineSpellingTests(unittest.TestCase):
+    def test_general_dictionary_detects_words_absent_from_profiles(self):
+        text = "The sensor recieved the measurment during testing."
+        findings = check_spelling(text)
+        replacements = {item["original"].casefold(): item["suggestion"].casefold() for item in findings}
+        self.assertEqual(replacements.get("recieved"), "received")
+        self.assertEqual(replacements.get("measurment"), "measurement")
+
+    def test_contextual_confusions_of_valid_words(self):
+        text = (
+            "The results are form the test. "
+            "The pubic access is restricted. "
+            "Your welcome."
+        )
+        findings = check_spelling(text)
+        replacements = {item["original"].casefold(): item["suggestion"].casefold() for item in findings}
+        self.assertEqual(replacements.get("are form"), "are from")
+        self.assertEqual(replacements.get("pubic"), "public")
+        self.assertEqual(replacements.get("your"), "you're")
+
+    def test_correct_technical_terms_and_acronyms_are_protected(self):
+        text = "DRDO HEMRL calibration sensor API uses JSON and SQLite."
+        self.assertEqual(check_spelling(text), [])
+
+    def test_valid_word_form_is_not_flagged_without_confusing_context(self):
+        text = "Please form the report from the source document."
+        self.assertEqual(check_spelling(text), [])
+
+    def test_engine_integration_needs_no_training_profile(self):
+        block = DocBlock(
+            block_id="spelling-1",
+            location="Page 1",
+            text="The sensor recieved data from the measurment unit. Their is a fault.",
+        )
+        findings = run_all_engines([block], enabled_engines={"grammar_vocab"})
+        replacements = {(item.original.casefold(), (item.probable or "").casefold()) for item in findings}
+        self.assertIn(("recieved", "received"), replacements)
+        self.assertIn(("measurment", "measurement"), replacements)
+        self.assertTrue(any("their is" in item.original.casefold() for item in findings))
+
+
+if __name__ == "__main__":
+    unittest.main()
